@@ -88,6 +88,56 @@ def test_sdk_stdio_round_trip(tmp_path: Path) -> None:
             assert all(tool.annotations.readOnlyHint is True for tool in tools.values())
             assert "large" in tools["coverage"].description.lower()
 
+            event_fields = tools["events"].inputSchema["properties"]
+            assert {"place", "station_id", "station_name", "source", "date_from", "date_to"} <= (
+                event_fields.keys()
+            )
+            assert all(t.annotations.openWorldHint is False for t in tools.values())
+            for tool, fields in [
+                ("reports", {"place", "source"}),
+                ("places", {"place", "source"}),
+                ("stations", {"station_name", "station_id"}),
+            ]:
+                assert fields <= tools[tool].inputSchema["properties"].keys()
+                assert tools[tool].inputSchema["required"] == ["event_id"]
+            filters = {
+                "place": "TEST_Gáuge",
+                "source": "ncei",
+                "date_from": "2011-03-11",
+                "date_to": "2011-03-11",
+                "station_id": "045",
+            }
+            found = await session.call_tool("events", filters)
+            assert not found.isError
+            assert found.structuredContent["total"] == 1
+            hit = found.structuredContent["rows"][0]
+            assert hit["matches"]["reports"]["report_id"] == "r2"
+            assert hit["matches"]["stations"]["station_id"] == "045"
+            scope = {"event_id": hit["event_id"], "place": "Test gauge", "source": "ncei"}
+            reports = await session.call_tool("reports", scope)
+            places = await session.call_tool("places", scope)
+            assert reports.structuredContent["rows"][0]["site_id"] == "009"
+            assert places.structuredContent["rows"][0]["site_id"] == "009"
+            empty = await session.call_tool("events", {**filters, "source": "ntwc"})
+            assert not empty.isError and empty.structuredContent["rows"] == []
+            by_name = await session.call_tool(
+                "stations", {"event_id": "001", "station_name": "Dart"}
+            )
+            assert by_name.structuredContent["rows"][0]["station_id"] == "045"
+            for tool, bad, hint in [
+                ("events", {"date_to": "private-canary"}, "YYYY-MM-DD"),
+                ("events", {"station_id": 45}, "station ID"),
+                ("events", {"station_name": ["private-canary"]}, "name"),
+                ("places", {"event_id": "001", "place": "_"}, "name"),
+                ("stations", {"event_id": "private-canary"}, "events"),
+                ("coverage", {"event_id": "001", "station_id": "private-canary"}, "stations"),
+                ("reports", {"event_id": "001", "source": "private-canary"}, "ntwc"),
+            ]:
+                failure = await session.call_tool(tool, bad)
+                assert failure.isError and failure.structuredContent is None
+                assert hint in failure.content[0].text
+                assert "private-canary" not in failure.model_dump_json()
+
             (folder / "manifest.json").write_bytes(b"changed after verified startup")
             description = await session.call_tool("describe")
             assert not description.isError

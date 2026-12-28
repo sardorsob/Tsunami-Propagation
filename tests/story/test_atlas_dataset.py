@@ -328,3 +328,30 @@ def test_discovery_validates_filters_even_for_empty_matches(snapshot: Path) -> N
             atlas.places("002", place=bad_value)
         with pytest.raises(ValueError):
             atlas.stations("002", station_name=bad_value)
+
+
+def test_station_alias_is_id_based_and_keeps_the_archive_name(
+    snapshot: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from pipeline import atlas_dataset
+
+    for name in ("stations.csv", "coverage.json", "places.csv"):
+        f = snapshot / name
+        f.write_bytes(f.read_bytes().replace(b"046", b"9414290"))
+    monkeypatch.setattr(atlas_dataset, "V1_MANIFEST_SHA256", _pin(snapshot))
+    atlas = atlas_dataset.load("v1")
+    original = atlas.stations("001")["rows"][1]
+    assert "display_name" not in original
+    for query in ("San Francisco", "SAN_FRANCISCO, ca", "Coast fixture"):
+        summary = atlas.events(station_name=query)["rows"][0]["matches"]["stations"]
+        assert summary == {
+            "station_id": "9414290",
+            "name": "Coast fixture",
+            "display_name": "San Francisco, CA, US",
+            "count": 1,
+        }
+        assert atlas.stations("001", station_name=query)["rows"] == [
+            {**original, "display_name": "San Francisco, CA, US"}
+        ]
+    assert atlas.events(place="San Francisco")["rows"] == []
+    assert atlas.events(station_name="Test gauge")["rows"] == []

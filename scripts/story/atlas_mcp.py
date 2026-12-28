@@ -38,6 +38,9 @@ def main() -> int:
         "local-tsunami-atlas",
         instructions=(
             f"Local {args.dataset} historical data only. Never use for warnings. "
+            "Start with events. Use place for reported locations, station_name or station_id "
+            "for inventory. Keep all matches and check UTC origins before choosing an event. "
+            "For pages, repeat filters and advance offset by rows returned until total. "
             "Use describe for coverage. Distinguish reports, durations, maxima and estimates. "
             "Use only a trusted local client; clients may forward responses. "
             "Public release and arrival comparison are not allowed."
@@ -46,10 +49,33 @@ def main() -> int:
     annotations = types.ToolAnnotations(readOnlyHint=True, openWorldHint=False)
     event = {"event_id": {"type": "string", "description": "Event ID returned by events."}}
     page: dict[str, object] = {
-        **event,
         "limit": {"type": "integer", "minimum": 1, "maximum": 50, "default": 20},
         "offset": {"type": "integer", "minimum": 0, "default": 0},
     }
+    text = {"type": ["string", "null"], "maxLength": 128, "minLength": 1}
+    report_filters = {
+        "place": {
+            **text,
+            "description": "Phrase in a report's place text. Ignores case, accents and separators.",
+        },
+        "source": {
+            "enum": ["ntwc", "ncei", None],
+            "default": None,
+            "description": "Reporting source. Must match the same report as place.",
+        },
+    }
+    station_filters = {
+        "station_id": {
+            **text,
+            "pattern": "^[A-Za-z0-9]+$",
+            "description": "Exact case-sensitive station ID as text. Keep leading zeros.",
+        },
+        "station_name": {
+            **text,
+            "description": "Phrase in the source name or reviewed display name. Accents optional.",
+        },
+    }
+    day = {"type": ["string", "null"], "format": "date", "maxLength": 10}
     methods: dict[str, Callable[..., atlas_dataset.Row]] = {}
     tools: list[object] = []
 
@@ -79,34 +105,48 @@ def main() -> int:
     register(
         "events",
         atlas.events,
-        "List events or search labels and IDs. V2 also accepts year, UTC date or NOAA event ID. "
-        "Use limit and offset for smaller replies.",
+        "Find event IDs by earthquake label, report place, source, station or UTC origin dates. "
+        "All filters must match. Report and station matches are independent within the event. "
+        "Each matches group gives the count and first example. Repeat those filters on reports "
+        "or stations for all rows. New filters page by 20. Without filters or with query alone, "
+        "supply limit for smaller replies.",
         {
-            "query": {"type": ["string", "null"], "maxLength": 128, "default": None},
+            "query": {
+                "type": ["string", "null"],
+                "maxLength": 128,
+                "default": None,
+                "description": "Label or ID. V2 also accepts year, UTC date or NOAA event ID.",
+            },
+            "date_from": {**day, "description": "First UTC origin date, inclusive (YYYY-MM-DD)."},
+            "date_to": {**day, "description": "Last UTC origin date, inclusive (YYYY-MM-DD)."},
+            **report_filters,
+            **station_filters,
+            **page,
             "limit": {"type": ["integer", "null"], "minimum": 1, "maximum": 50},
-            "offset": page["offset"],
         },
     )
     register(
         "reports",
         atlas.reports,
-        "Page an event's source reports, retaining native clocks and source flags. "
-        "Arrival and maximum components differ. A report may lack timing.",
-        {**page, "source": {"enum": ["ntwc", "ncei", None], "default": None}},
+        "Find source reports within one event, including reports without positions or timing. "
+        "Retain native clocks and flags. Arrival and maximum components differ.",
+        {**event, **report_filters, **page},
         "event_id",
     )
     register(
         "places",
         atlas.places,
-        "Page reported positions. A location may have multiple entries.",
-        page,
+        "List positions within an event. Report filters follow explicit site IDs only. "
+        "For unplaced reports use reports.",
+        {**event, **report_filters, **page},
         "event_id",
     )
     register(
         "stations",
         atlas.stations,
-        "Page station inventories. An empty page means no files here.",
-        page,
+        "Find station files within one event. Use the station_id with coverage. "
+        "An empty page means no matching files here.",
+        {**event, **station_filters, **page},
         "event_id",
     )
     register(
@@ -130,6 +170,10 @@ def main() -> int:
                 return method(**arguments)
             except ValueError as invalid:
                 error = str(invalid)  # The reader reports only static validation messages.
+                if error == "Unknown event ID.":
+                    error += " Call events and copy an event_id."
+                elif error == "Unknown station ID for this event.":
+                    error += " Call stations with this event_id and copy a station_id."
             except TypeError:
                 error = "Invalid arguments; check the tool's input schema."
         return types.CallToolResult(

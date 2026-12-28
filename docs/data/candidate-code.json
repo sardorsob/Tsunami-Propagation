@@ -11,11 +11,11 @@
     },
     {
       "path": "pipeline/atlas_dataset.py",
-      "sha256": "dde1482a57f8c030e1c8e37677a229ea5089cfc8db425417d73363f317b76327"
+      "sha256": "15dec59d968dd584e8d09f295910eb0c9a81ba0a6a09aba4f9275c96bbe8bb6f"
     },
     {
       "path": "scripts/story/atlas_mcp.py",
-      "sha256": "839bbfe4a0c57314e85ce8508dc5b7876e5ad3b0046095644957f41aa9760158"
+      "sha256": "6c8fb9efa18bef70915720b1c037f563cb8656f91fa971c05cdf6af3075d3a0c"
     },
     {
       "path": "scripts/story/query_dataset.py",
