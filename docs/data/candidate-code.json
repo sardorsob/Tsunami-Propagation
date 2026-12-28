@@ -3,7 +3,7 @@
   "files": [
     {
       "path": "docs/data/candidate-guide.md",
-      "sha256": "ccb7a9fb3a9496121729aff6e4374f599470ab36b80f9319096a8ac86b78903c"
+      "sha256": "613ec09a51ffa4979091c32721457acb82004da701ec1573eee9b4d3571fdf04"
     },
     {
       "path": "pipeline/__init__.py",

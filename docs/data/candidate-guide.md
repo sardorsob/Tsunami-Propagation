@@ -8,10 +8,12 @@ From the preview root on macOS or Linux, use Python 3.12 or 3.13:
 
 ```sh
 python -m scripts.story.query_dataset --help
+python -m scripts.story.atlas_mcp --schemas
 python -m scripts.story.query_dataset describe
 ```
 
-Help works without third-party packages. The second command should report
+Help and the six tool schemas work without a snapshot or third-party
+packages. The last command should report
 a missing snapshot and exit with status 1 in this preview. The reader only
 accepts pinned local copies under `data/processed/story-dataset-v2/`
 (106 events) or `data/processed/story-dataset-v1/` (49 events). The default
@@ -21,8 +23,9 @@ fetches or rebuilds data.
 
 The optional server (`python -m scripts.story.atlas_mcp`) needs that same
 snapshot and the Python MCP SDK (tested with 1.30.0). It serves read-only
-queries over standard input and output. Append `--dataset v1` to the server command for v1. Use only a trusted local client
-and model: a client can forward results elsewhere.
+queries over standard input and output. Append `--dataset v1` to the
+server command for v1. Use only a trusted local client and model because
+a client can forward results elsewhere.
 
 In a trusted local MCP client, find events by report place or station even
 without an event ID. For example, to find station files for San Francisco
@@ -30,6 +33,12 @@ during the Maule earthquake, call
 
 ```json
 {"name":"events","arguments":{"query":"Maule","station_name":"San Francisco"}}
+```
+
+With a verified snapshot, the equivalent terminal command is
+
+```sh
+python -m scripts.story.query_dataset events --query Maule --station-name "San Francisco"
 ```
 
 Check the event's UTC origin and pass the returned `event_id` and

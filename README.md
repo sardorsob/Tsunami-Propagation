@@ -31,6 +31,7 @@ Here you can compare offshore depths in metres. There is no travel clock.
 | Explore the public maps | [Open the website](https://tsunami-propagation-explorer.vercel.app/) or [build it from a clean checkout](#public-arcade-map) |
 | Compare station records and arrival reports | [Run the research edition](#open-locally) with verified local inputs |
 | Check a published estimate against a report | [Reproduce the Crescent City example](#query-the-tsunami-dataset-from-the-command-line) |
+| Build a timeline or link to the map | [Developer guide](https://tsunami-propagation-explorer.vercel.app/developers/) and [public event catalog (JSON)](https://tsunami-propagation-explorer.vercel.app/developers/events.json) |
 | Query the research snapshot offline | [Local MCP server](#local-tsunami-mcp-server) or [CSV tables](#explore-the-tables-without-the-map) |
 | Review data provenance and permissions | [Sources and reproduction](#sources-and-reproduction) |
 
@@ -292,18 +293,17 @@ third-party packages.
 ```sh
 python -m scripts.story.query_dataset describe
 python -m scripts.story.query_dataset events --query Tohoku
-python -m scripts.story.query_dataset reports official20110311054624120_30 --source ntwc --offset 43 --limit 1
+python -m scripts.story.query_dataset reports official20110311054624120_30 --source ntwc --place "Crescent City"
 ```
 
 The last command selects the Crescent City row in both versions. Check that
 `site_id` is `coops:9419750` and `reported_minus_estimate_minutes` is `11.0`.
-The offset is a position in this snapshot, not a permanent station ID.
 Search accepts `Tohoku` or `Tōhoku`. Use the returned event ID to distinguish
 earthquakes with the same place name.
 
 ```sh
-python -m scripts.story.query_dataset places official20110311054624120_30 --limit 5
-python -m scripts.story.query_dataset stations official20110311054624120_30
+python -m scripts.story.query_dataset places official20110311054624120_30 --source ntwc --place "Crescent City"
+python -m scripts.story.query_dataset stations official20110311054624120_30 --station-id 9419750
 python -m scripts.story.query_dataset coverage official20110311054624120_30 9419750
 ```
 
@@ -316,18 +316,42 @@ python -m scripts.story.query_dataset stations us6000qw60 --offset 60 --limit 10
 python -m scripts.story.query_dataset coverage us6000qw60 21419
 ```
 
-V2 search also accepts a UTC year or date and an extension NOAA event ID.
-`events` returns all matches by default. Use `--limit 20 --offset 0` for a
-shorter reply. `reports`, `places` and `stations` take a zero-based `--offset` and a
-`--limit` of 1–50 (default 20). Only reports accept `--source ntwc` or
-`--source ncei`. A known event can have zero stations. An unknown ID
-returns an error. Keep station IDs as strings, even when they look numeric.
+Search across events without an ID by combining report, station and UTC
+origin filters. V2 also accepts a UTC year, date or extension NOAA event ID
+in `--query`.
+
+```sh
+python -m scripts.story.query_dataset events --place "Crescent City" --source ntwc --date-from 2011-03-11 --date-to 2011-03-11
+python -m scripts.story.query_dataset events --station-name "San Francisco" --query Maule
+```
+
+Use `--place` and `--source ntwc` or `--source ncei` with `events`, `reports`
+and `places`. Use `--station-name` and `--station-id` with `events` and
+`stations`. The [filter guide](#find-an-event-from-a-report-or-station)
+explains how these combine. Paging starts at `--offset 0` and accepts a
+`--limit` of 1–50. The default is 20 rows except for `events` with no filters
+or only `--query`, which returns all matches. A known event can have zero
+stations. An unknown event ID returns an error.
 
 ## Local tsunami MCP server
 
 The optional Model Context Protocol (MCP) server exposes the same six
 read-only queries over standard input and output. It verifies the snapshot
 at startup and does not listen on a network port.
+
+The [setup guide](https://tsunami-propagation-explorer.vercel.app/mcp/#setup)
+includes a client configuration and [paired examples](https://tsunami-propagation-explorer.vercel.app/mcp/#tools)
+for all six tools. Inspect the [input and response schemas](https://tsunami-propagation-explorer.vercel.app/developers/mcp-tools.json)
+without a snapshot or SDK, or print them from the checkout.
+
+```sh
+python -m scripts.story.atlas_mcp --schemas
+```
+
+The server advertises these schemas through `tools/list`. Successful results
+include the dataset version, evidence state and restrictions. Check
+`isError` before reading `structuredContent`. Native coverage fields vary by
+record type. See the [data dictionary](docs/data/atlas-dataset-v2.md).
 
 **Use only with a trusted, fully local client and model.** A client could
 forward tool results to a remote provider even when the server runs locally.
