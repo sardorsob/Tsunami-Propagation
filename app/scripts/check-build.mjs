@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFile, readdir } from "node:fs/promises";
 import { gunzipSync } from "node:zlib";
+import { checkHead, checkSitemap } from "./publication.mjs";
 
 const root = new URL("../dist-arcade/", import.meta.url);
 const read = name => readFile(new URL(name, root));
@@ -55,21 +56,19 @@ assert.equal(sha(schemas), "38f79f5ca53f4edec1496122eb047bcaa93ead374d809f702813
 assert.deepEqual(schemas, await readFile(new URL("./mcp-tools.json", import.meta.url)));
 const names = paths.map(path => path.slice(1) + (path.endsWith("/") ? "index.html" : ""));
 const sitemap = await text("sitemap.xml");
-assert.deepEqual([...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map(m => m[1]).sort(),
-  paths.map(path => site + path).sort());
-assert((await text("robots.txt")).includes(site + "/sitemap.xml"));
+checkSitemap(sitemap, paths.map(path => site + path));
+assert.equal((await text("robots.txt")).trim(), `User-agent: *\nAllow: /\nSitemap: ${site}/sitemap.xml`);
+assert((await text("404.html")).includes('<meta name="robots" content="noindex">'));
+const card = await read("atlas-card.png");
+assert.equal(sha(card), "43ca4ee3a0ba18d5aabbbd58cea751fa946ff017547d5017aab60582afa069fe");
+const dimensions = {width: card.readUInt32BE(16), height: card.readUInt32BE(20)};
 const titles = new Set();
 for (const [i, path] of paths.entries()) {
   const page = await text(names[i]);
-  assert(page.includes('rel="canonical" href="' + site + path + '"'), path);
-  assert(page.includes('property="og:image" content="' + site + '/atlas-card.png"'));
+  titles.add(checkHead(page, site + path, site + "/atlas-card.png", dimensions));
   assert(page.includes("https://github.com/sardorsob/Tsunami-Propagation"));
   assert(page.includes('href="https://sardorsob.github.io/Tsunami-Propagation/"'), path);
-  assert(page.includes("<h1>") && !page.includes("noindex"), path);
-  assert.equal(page.match(/<title>/g)?.length, 1, path);
-  const json = JSON.parse(page.match(/<script type="application\/ld\+json">(.+?)<\/script>/)[1]);
-  assert.equal(json.url, site + path);
-  assert(json.description && json.name);
+  assert(page.includes("<h1>"), path);
   for (const link of page.matchAll(/<a [^>]*href="([^"]+)"/g)) {
     const [href, fragment] = link[1].split("#");
     const target = href.split("?")[0] || path;
@@ -81,7 +80,6 @@ for (const [i, path] of paths.entries()) {
       assert(body.includes('id="' + fragment + '"'), path + " → " + link[1]);
     }
   }
-  titles.add(page.match(/<title>(.+?)<\/title>/)[1]);
 }
 assert.equal(titles.size, paths.length);
 for (const [i, event] of events.entries()) {
