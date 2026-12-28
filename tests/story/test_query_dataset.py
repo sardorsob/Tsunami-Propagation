@@ -144,3 +144,37 @@ def test_missing_dataset_produces_a_safe_error(
     assert "dataset" in captured.err.lower()
     assert str(missing) not in captured.err
     assert "Traceback" not in captured.err
+
+
+@pytest.mark.parametrize(
+    ("args", "count"),
+    [
+        (["events", "--date-from", "2011-03-11", "--date-to", "2011-03-11"], 2),
+        (["events", "--source", "ncei", "--place", "Test gauge", "--station-id", "045"], 1),
+        (["events", "--station-name", "DÁRT", "--station-id", "45"], 0),
+        (["reports", "001", "--source", "ntwc", "--place", "Test gauge"], 0),
+        (["reports", "001", "--place", "unplaced"], 1),
+        (["places", "001", "--place", "TEST_gauge", "--source", "ncei"], 1),
+        (["stations", "001", "--station-id", "045", "--station-name", "DART"], 1),
+    ],
+)
+def test_cli_discovery(
+    snapshot: Path, args: list[str], count: int, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from scripts.story.query_dataset import main
+
+    assert main(["--dataset", "v1", *args]) == 0
+    captured = capsys.readouterr()
+    result = json.loads(captured.out)
+    assert captured.err == ""
+    assert result["total"] == count
+    assert result["limit"] == 20 and result["offset"] == 0
+
+
+def test_cli_invalid_event_date(snapshot: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    from scripts.story.query_dataset import main
+
+    assert main(["--dataset", "v1", "events", "--date-to", "private-canary"]) == 1
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert "YYYY-MM-DD" in captured.err and "private-canary" not in captured.err
