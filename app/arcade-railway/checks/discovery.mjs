@@ -35,7 +35,16 @@ try {
   assert.match(await page.title(), /Tsunami Propagation Explorer/);
   await page.getByRole("link", {name:/GitHub/}).waitFor();
   await snap("overview");
-  const labels = await page.getByRole("combobox", {name:"Event",exact:true}).locator("option").allTextContents();
+  const selected = page.getByRole("combobox", {name:"Event", exact:true});
+  const labels = await selected.locator("option").allTextContents();
+  const status = page.getByRole("search").getByRole("status");
+  const focused = node => node.evaluate(el => el === document.activeElement);
+  const refreshMap = async id => {
+    // The app serializes display state and omits the default event ID in the URL.
+    assert.equal(await selected.inputValue(), id);
+    assert.equal((await page.reload()).status(), 200);
+    assert.equal(await selected.inputValue(), id);
+  };
   assert.equal(new Set(labels).size, events.length);
   assert.deepEqual(labels.filter(s => s.includes("Shingū")).map(s => s.match(/\d\d:\d\d UTC/)?.[0]), ["10:07 UTC","14:57 UTC"]);
   const open = async () => {
@@ -45,17 +54,22 @@ try {
   await open();
   const field = page.getByRole("searchbox");
   const matches = q(".find-map");
-  assert(await field.evaluate(el => document.activeElement === el));
+  assert(await focused(field));
+  await page.getByRole("searchbox", {name:"Find by place, date or event ID"}).waitFor();
   assert.equal(await matches.count(),events.length);
   for (const [term, count] of [["Japan tsunami 2011",1],["Tohoku",1],["2010 chile",1],["Aitape",2],
     ["Kirakira",4],["usp000bbpf",1],["Shingu 2004",2]]) {
     await field.fill(term);
     assert.equal(await matches.count(), count, term);
+    assert.equal(await status.textContent(), count + " of 106 events", term);
   }
   assert.match(await matches.nth(0).textContent(), /10:07 UTC/);
   assert.match(await matches.nth(1).textContent(), /14:57 UTC/);
   await snap("search");
   if (!mobile) {
+    await field.press("Enter");
+    assert(await focused(matches.first()), "Ambiguous search must wait for a choice");
+    await field.focus();
     await field.press("ArrowDown");
     assert(await matches.first().evaluate(el => el === document.activeElement));
     await page.keyboard.press("ArrowDown");
@@ -78,19 +92,35 @@ try {
   await field.press("Enter");
   await q(".story-grid-trigger").waitFor();
   assert.equal(new URL(page.url()).searchParams.get("event"), "usp000bbpf");
+  await refreshMap("usp000bbpf");
   await page.goto(base + "/events/");
-  await field.waitFor();
+  await page.getByRole("searchbox", {name:"Place, UTC date or event ID"}).waitFor();
   await field.fill("Tohoku");
+  assert.equal(await status.textContent(), "1 of 106 events");
   assert.equal(await q(".directory li:visible").count(),1);
   await snap("directory");
   const firstResult = q(".directory li:visible strong").first();
   const rect = await firstResult.boundingBox();
   assert(rect && rect.y + rect.height <= page.viewportSize().height, "First result should be visible");
-  await hit(q(".directory li:visible a").first());
+  const result = q(".directory li:visible a").first();
+  if (mobile) await result.tap();
+  else {
+    await field.press("Enter");
+    assert(await focused(result));
+    await page.keyboard.press("Enter");
+  }
   const tohoku = events.find(e => e.label.startsWith("Tōhoku"));
   await page.waitForURL(base + eventPath(tohoku));
+  const openAndRefresh = async event => {
+    assert.equal((await page.reload()).status(), 200);
+    assert.equal(page.url(), base + eventPath(event));
+    assert.equal(await q("h1").textContent(), event.label);
+    assert.equal(await q(".action").getAttribute("href"), mapPath(event.id));
+    await hit(q(".action"));
+    await refreshMap(event.id);
+  };
   await snap("details");
-  await hit(q(".action"));
+  await openAndRefresh(tohoku);
   await q(".story-grid-trigger").waitFor();
   await hit(button("Share"));
   assert.equal(await page.getByLabel("Event link", {exact:true}).inputValue(), base + mapPath(tohoku.id));
@@ -109,11 +139,13 @@ try {
   await comparison.selectOption("fine");
   await page.getByText(/No matches/).waitFor();
   await hit(button("Clear"));
-  await page.getByText("106 of 106 events").waitFor();
+  await status.filter({hasText:"106 of 106 events"}).waitFor();
+  assert(await focused(field), "Clearing filters returns focus to search");
   await field.fill("Tocopilla");
   await hit(q(".directory li:visible a").first());
   await page.getByRole("link", {name:/Compare offshore depths/}).waitFor();
   assert.equal(await q("main").getByText("Open travel time map", {exact:false}).count(),0);
+  await openAndRefresh(events.find(e => e.label.startsWith("Tocopilla")));
   // Exercise both outcomes without touching a tester's system clipboard.
   await page.addInitScript(() => {
     Object.defineProperty(navigator, "clipboard", { value: {

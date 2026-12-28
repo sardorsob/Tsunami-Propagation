@@ -36,6 +36,8 @@ for(const [engine,width,height] of [["chromium",1440,900],["webkit",390,844],["w
     assert.equal(hits,0);
     await p.goto(base+"/demos.html?view=explore&event="+event);
     await p.locator(".lens-data .record-chart").waitFor();
+    // The chart and the local map grid finish loading independently.
+    await p.locator(".lens-tiles").waitFor({state:"attached"});
     assert.equal(await p.locator(".lens-tiles i").count(),81);
     assert.equal(await p.locator(".lens-data .lens-bins span").count(),60);
     assert.deepEqual(await p.locator(".story-views>button").allTextContents(),

@@ -8,6 +8,9 @@ await page.route(/^https?:/,r=>r.request().url().startsWith(base+'/')?r.continue
 page.on('pageerror',e=>{process.exitCode=1;console.error('ERROR',e.message)});page.on('response',r=>{if(r.status()>=400)console.log('HTTP',r.status(),r.url())});
 
 try {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, "clipboard", {value:{async writeText(text){window.copied = text;}}});
+  });
   await page.goto(base);
   const tour=btn('Take the tour'),dialog=q('dialog[open]');
   await tour.waitFor();
@@ -38,20 +41,29 @@ try {
     await hit(page.getByRole('link',{name:'Interactive map'}));
     await tour.waitFor();
   }
-  assert.equal(await q('.ladder-sort,.events-filter').count(),0);
+  assert.equal(await q('.ladder-sort').count(),0);
+  assert.deepEqual(await q('.events-filter select option').allTextContents(), ['All events','With station records']);
   await hit(tour);
   await dialog.waitFor();
   await snap('guide');
+  const finishTour = async () => {
+    for (let n=0; n<8 && await btn('Next').isVisible(); n++) await hit(btn('Next'));
+    if (process.argv.includes('--static')) await dialog.getByText('Check a reported time').waitFor();
+    await hit(btn('Finish'));
+  };
   await hit(btn('Next'));
+  await dialog.getByText('Read the clock').waitFor();
   await hit(btn('Next'));
-  await hit(btn('Finish'));
+  await dialog.getByText('Compare travel times', {exact:true}).waitFor();
+  await finishTour();
   assert.equal(await dialog.count(),0);
   if(!mobile)assert(await tour.evaluate(el=>el===document.activeElement));
   await hit(btn('Share'));
   const link=q('input[aria-label="Event link"]');
   assert.equal(await link.inputValue(),base+'/demos.html?view=explore&event=official20110311054624120_30');
   await hit(btn('Copy event link'));
-  await dialog.getByRole('status').filter({hasText:/copied|selected link/}).waitFor();
+  await dialog.getByRole('status').filter({hasText:/copied/}).waitFor();
+  assert.equal(await page.evaluate(()=>window.copied),await link.inputValue());
   await hit(btn('Close'));
   await go('official20110311054624120_30');
   await trigger.waitFor();await wait(400);await snap('map');
@@ -70,7 +82,7 @@ try {
   await hit(btn('Close'));
   await hit(help);await hit(btn('Next'));
   await dialog.getByText('Compare the seafloor').waitFor();
-  await hit(btn('Finish'));
+  await finishTour();
   await hit(help);
   await hit(page.getByRole('link',{name:'Methods, sources and limitations'}));
   await q('h1').waitFor();
