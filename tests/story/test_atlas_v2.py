@@ -207,3 +207,32 @@ def test_search_date_range_and_paging(snapshot: Path) -> None:
         assert all(p["total"] == 2 for p in pages)
         assert [row for p in pages for row in p["rows"]] == unfiltered
     assert atlas.events(source="ncei", limit=1, offset=1)["rows"] == []
+
+
+def test_discovery_on_both_cohorts() -> None:
+    if not (dataset.V2_DATASET_DIR / "manifest.json").is_file():
+        pytest.skip("requires verified local v2")
+    atlas = dataset.load()
+    matches = atlas.events(station_name="San Francisco")["rows"]
+    assert len(matches) == 6
+    assert matches == atlas.events(station_id="9414290")["rows"]
+    assert atlas.events(place="Crescent City", source="ntwc")["total"] == 9
+    day = atlas.events(date_from="2021-03-04", date_to="2021-03-04", query="Kermadec")
+    assert day["total"] == 2
+    assert len({event["event_id"] for event in day["rows"]}) == 2
+
+    # Reconstruct one multi-page result from the inventory, independently of the search.
+    expected = {
+        row["event_id"]: count
+        for row in atlas.events()["rows"]
+        if (count := atlas.reports(row["event_id"], source="ncei", limit=1)["total"])
+    }
+    first = atlas.events(source="ncei")
+    assert first["total"] == len(expected) > first["limit"] == 20
+    matches = [
+        row
+        for offset in range(0, first["total"], first["limit"])
+        for row in atlas.events(source="ncei", offset=offset)["rows"]
+    ]
+    assert [row["event_id"] for row in matches] == list(expected)
+    assert [row["matches"]["reports"]["count"] for row in matches] == list(expected.values())

@@ -353,6 +353,60 @@ entries describe source files whose clock basis remains unresolved. Do
 not align them to UTC. To replay v1 instead, start the server with
 `["-m", "scripts.story.atlas_mcp", "--dataset", "v1"]`.
 
+### Find an event from a report or station
+
+Each JSON example gives the tool name and arguments for a local MCP client.
+Start with `events` when you don't know the earthquake ID. For example,
+nine earthquakes have an NTWC report mentioning Crescent City. Narrow the
+search to the UTC date of the Tōhoku earthquake.
+
+```json
+{"name":"events","arguments":{"place":"Crescent City","source":"ntwc","date_from":"2011-03-11","date_to":"2011-03-11"}}
+```
+
+Check the returned `event_id` and `origin_time_utc`. Use the same place
+and source to read the report or find its recorded position.
+
+```json
+{"name":"reports","arguments":{"event_id":"official20110311054624120_30","place":"Crescent City","source":"ntwc"}}
+```
+
+```json
+{"name":"places","arguments":{"event_id":"official20110311054624120_30","place":"Crescent City","source":"ntwc"}}
+```
+
+To find station files, use `station_name` or an exact string `station_id`.
+San Francisco appears under several archive names across six events in v2.
+Add `query` to select the Maule earthquake.
+
+```json
+{"name":"events","arguments":{"station_name":"San Francisco","query":"Maule"}}
+```
+
+```json
+{"name":"stations","arguments":{"event_id":"official20100227063411530_30","station_id":"9414290"}}
+```
+
+```json
+{"name":"coverage","arguments":{"event_id":"official20100227063411530_30","station_id":"9414290"}}
+```
+
+- `place` searches report text. `source` selects `ntwc` or `ncei` on the same
+  report. A report without a position still appears in `reports`.
+- `station_name` searches the original `name` and reviewed `display_name`.
+  Both name filters ignore case and accents and treat punctuation and
+  underscores as spaces. Keep station IDs case-sensitive, including leading zeros.
+- `date_from` and `date_to` include both endpoints and refer to the earthquake
+  origin in UTC. Either bound can be omitted.
+- All filters apply together. A report and a station can match the same
+  event without identifying the same instrument. `matches.reports` and
+  `matches.stations` give a count and the first matching row's identifiers
+  for each requested group. Check every candidate before choosing an ID.
+- These MCP filters work with v1 and v2. Filtered searches return 20 events
+  by default. Keep the filters fixed and increase `offset` by the number of
+  rows returned until you reach `total`. Set `limit` between 1 and 50. With
+  `query` alone or no filters, `events` still returns all matches unless paged.
+
 ## Relationship to the arrival-time study
 
 The paper and statistical modeling now live in the separate local sibling
