@@ -55,3 +55,10 @@ export function checkSitemap(xml, urls) {
     '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"></urlset>');
   assert.deepEqual([...xml.matchAll(entries)].map(m => m[1]).sort(), [...urls].sort());
 }
+
+export async function checkResponse(response, url, type, expected) {
+  assert.equal(response.status, 200, url);
+  assert.equal(response.headers.get("content-type")?.split(";")[0], type, url);
+  assert.doesNotMatch(response.headers.get("x-robots-tag") ?? "", /\b(noindex|none)\b/i, url);
+  assert(Buffer.from(await response.arrayBuffer()).equals(expected), url + " differs from the local build");
+}

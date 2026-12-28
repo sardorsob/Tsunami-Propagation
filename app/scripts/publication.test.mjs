@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "vitest";
-import { checkHead, checkSitemap } from "./publication.mjs";
+import { checkHead, checkResponse, checkSitemap } from "./publication.mjs";
 
 const url = "https://example.org/events/";
 const image = "https://example.org/card.png";
@@ -38,4 +38,15 @@ test("a duplicate or missing URL fails even with the right sitemap length", () =
   checkSitemap(xml, [url]);
   assert.throws(() => checkSitemap(xml, [url, url + "one/"]));
   assert.throws(() => checkSitemap(xml.replace(entry, entry + entry), [url, url + "one/"]));
+});
+
+test("production requires the intended bytes, status, media type and indexability", async () => {
+  const check = (body, status = 200, headers = {}) => checkResponse(
+    new Response(body, {status, headers:{"Content-Type":"text/html; charset=utf-8", ...headers}}),
+    url, "text/html", Buffer.from(page));
+  await check(page);
+  await assert.rejects(check("app shell"));
+  await assert.rejects(check(page, 308));
+  await assert.rejects(check(page, 200, {"X-Robots-Tag":"noindex"}));
+  await assert.rejects(check(page, 200, {"Content-Type":"text/plain"}));
 });

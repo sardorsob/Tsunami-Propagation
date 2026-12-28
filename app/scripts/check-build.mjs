@@ -98,10 +98,13 @@ for (const [i, event] of events.entries()) {
 const entries = await readdir(root, { withFileTypes: true, recursive: true });
 const expected = new Set([...maps, ...names, ...metadata, "developers/copy.js", "404.html", "catalog.js", "discovery.css", "event-search.js", "demos.html", "atlas-card.png", "robots.txt", "sitemap.xml"]);
 const generated = ["demos.js", "demos.css", "land-50m.js", "borders-50m.js", "relief.webp"];
+export const publicFiles = [];
+export { catalog, paths, site };
 for (const file of entries) {
   const path = relative(fileURLToPath(root), join(file.parentPath, file.name)).split(sep).join("/");
   if (file.isDirectory() && paths.includes("/" + path + "/")) continue;
   assert(file.isFile(), path);
+  publicFiles.push(path);
   if (expected.delete(path)) continue;
   assert.equal(file.name, path);
   const key = file.name.replace(/-[\w-]{8}(?=\.(js|css|webp)$)/, "");
