@@ -15,7 +15,7 @@
     },
     {
       "path": "scripts/story/atlas_mcp.py",
-      "sha256": "6c8fb9efa18bef70915720b1c037f563cb8656f91fa971c05cdf6af3075d3a0c"
+      "sha256": "32ea6cca79baa7e1c14919b37118bc5d6ba79a63ef8c0b6bdd6810a6abfde954"
     },
     {
       "path": "scripts/story/query_dataset.py",

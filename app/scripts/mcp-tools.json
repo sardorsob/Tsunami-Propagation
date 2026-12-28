@@ -1,0 +1,923 @@
+{
+  "schema_version": 1,
+  "tools": [
+    {
+      "name": "describe",
+      "description": "Describe the snapshot, restrictions and row counts.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "dataset_version": {
+            "enum": [
+              "story-dataset-v1",
+              "story-dataset-v2"
+            ]
+          },
+          "evidence_state": {
+            "const": "internal_descriptive_only"
+          },
+          "restrictions": {
+            "type": "object",
+            "properties": {
+              "public_release_allowed": {
+                "const": false
+              },
+              "arrival_comparison_allowed": {
+                "const": false
+              }
+            },
+            "required": [
+              "public_release_allowed",
+              "arrival_comparison_allowed"
+            ]
+          },
+          "schema_version": {
+            "enum": [
+              "1",
+              "2"
+            ]
+          },
+          "counts": {
+            "type": "object",
+            "properties": {
+              "events": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "reports": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "places": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "stations": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "coverage": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "events",
+              "reports",
+              "places",
+              "stations",
+              "coverage"
+            ]
+          },
+          "cohorts": {
+            "type": "object",
+            "properties": {
+              "original": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "extension": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "original",
+              "extension"
+            ]
+          },
+          "limitations": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "dataset_version",
+          "evidence_state",
+          "restrictions",
+          "schema_version",
+          "counts"
+        ]
+      }
+    },
+    {
+      "name": "events",
+      "description": "Find event IDs by earthquake label, report place, source, station or UTC origin dates. All filters must match. Report and station matches are independent within the event. Each matches group gives the count and first example. Repeat those filters on reports or stations for all rows. New filters page by 20. Without filters or with query alone, supply limit for smaller replies.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 128,
+            "default": null,
+            "description": "Label or ID. V2 also accepts year, UTC date or NOAA event ID."
+          },
+          "date_from": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "maxLength": 10,
+            "description": "First UTC origin date, inclusive (YYYY-MM-DD)."
+          },
+          "date_to": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "maxLength": 10,
+            "description": "Last UTC origin date, inclusive (YYYY-MM-DD)."
+          },
+          "place": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 128,
+            "minLength": 1,
+            "description": "Phrase in a report's place text. Ignores case, accents and separators."
+          },
+          "source": {
+            "enum": [
+              "ntwc",
+              "ncei",
+              null
+            ],
+            "default": null,
+            "description": "Reporting source. Must match the same report as place."
+          },
+          "station_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 128,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9]+$",
+            "description": "Exact case-sensitive station ID as text. Keep leading zeros."
+          },
+          "station_name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 128,
+            "minLength": 1,
+            "description": "Phrase in the source name or reviewed display name. Accents optional."
+          },
+          "limit": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1,
+            "maximum": 50
+          },
+          "offset": {
+            "type": "integer",
+            "minimum": 0,
+            "default": 0
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "dataset_version": {
+            "enum": [
+              "story-dataset-v1",
+              "story-dataset-v2"
+            ]
+          },
+          "evidence_state": {
+            "const": "internal_descriptive_only"
+          },
+          "restrictions": {
+            "type": "object",
+            "properties": {
+              "public_release_allowed": {
+                "const": false
+              },
+              "arrival_comparison_allowed": {
+                "const": false
+              }
+            },
+            "required": [
+              "public_release_allowed",
+              "arrival_comparison_allowed"
+            ]
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "event_id": {
+                  "type": "string"
+                },
+                "label": {
+                  "type": "string"
+                },
+                "origin_time_utc": {
+                  "type": "string"
+                },
+                "latitude": {
+                  "type": "number"
+                },
+                "longitude": {
+                  "type": "number"
+                },
+                "magnitude": {
+                  "type": "number"
+                },
+                "magnitude_type": {
+                  "type": "string"
+                },
+                "cohort": {
+                  "enum": [
+                    "original",
+                    "extension"
+                  ]
+                },
+                "noaa_event_id": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "report_count": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "stations": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "map_family": {
+                  "type": "string"
+                },
+                "map_modes": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "matches": {
+                  "type": "object",
+                  "properties": {
+                    "reports": {
+                      "type": "object",
+                      "properties": {
+                        "count": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "report_id": {
+                          "type": "string"
+                        },
+                        "source": {
+                          "type": "string"
+                        },
+                        "site_id": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "place_text": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "count",
+                        "report_id",
+                        "source",
+                        "site_id",
+                        "place_text"
+                      ]
+                    },
+                    "stations": {
+                      "type": "object",
+                      "properties": {
+                        "count": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "station_id": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "display_name": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "count",
+                        "station_id",
+                        "name",
+                        "display_name"
+                      ]
+                    }
+                  },
+                  "required": []
+                }
+              },
+              "required": [
+                "event_id",
+                "label",
+                "origin_time_utc"
+              ]
+            }
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50
+          },
+          "offset": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "dataset_version",
+          "evidence_state",
+          "restrictions",
+          "rows",
+          "total"
+        ]
+      }
+    },
+    {
+      "name": "reports",
+      "description": "Find source reports within one event, including reports without positions or timing. Retain native clocks and flags. Arrival and maximum components differ.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "event_id": {
+            "type": "string",
+            "description": "Event ID returned by events."
+          },
+          "place": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 128,
+            "minLength": 1,
+            "description": "Phrase in a report's place text. Ignores case, accents and separators."
+          },
+          "source": {
+            "enum": [
+              "ntwc",
+              "ncei",
+              null
+            ],
+            "default": null,
+            "description": "Reporting source. Must match the same report as place."
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50,
+            "default": 20
+          },
+          "offset": {
+            "type": "integer",
+            "minimum": 0,
+            "default": 0
+          }
+        },
+        "required": [
+          "event_id"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "dataset_version": {
+            "enum": [
+              "story-dataset-v1",
+              "story-dataset-v2"
+            ]
+          },
+          "evidence_state": {
+            "const": "internal_descriptive_only"
+          },
+          "restrictions": {
+            "type": "object",
+            "properties": {
+              "public_release_allowed": {
+                "const": false
+              },
+              "arrival_comparison_allowed": {
+                "const": false
+              }
+            },
+            "required": [
+              "public_release_allowed",
+              "arrival_comparison_allowed"
+            ]
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "event_id": {
+                  "type": "string"
+                },
+                "report_id": {
+                  "type": "string"
+                },
+                "source": {
+                  "enum": [
+                    "ntwc",
+                    "ncei"
+                  ]
+                },
+                "site_id": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "place_text": {
+                  "type": "string"
+                },
+                "reported_minutes": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "estimate_minutes": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "reported_utc": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "estimate_utc": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "source_id": {
+                  "type": "string"
+                },
+                "source_sha256": {
+                  "type": "string"
+                },
+                "source_flags": {
+                  "type": "array"
+                },
+                "ncei_fields": {
+                  "type": [
+                    "object",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "event_id",
+                "report_id",
+                "source",
+                "site_id",
+                "place_text",
+                "reported_minutes",
+                "estimate_minutes"
+              ]
+            }
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50
+          },
+          "offset": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "dataset_version",
+          "evidence_state",
+          "restrictions",
+          "rows",
+          "total",
+          "limit",
+          "offset"
+        ]
+      }
+    },
+    {
+      "name": "places",
+      "description": "List positions within an event. Report filters follow explicit site IDs only. For unplaced reports use reports.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "event_id": {
+            "type": "string",
+            "description": "Event ID returned by events."
+          },
+          "place": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 128,
+            "minLength": 1,
+            "description": "Phrase in a report's place text. Ignores case, accents and separators."
+          },
+          "source": {
+            "enum": [
+              "ntwc",
+              "ncei",
+              null
+            ],
+            "default": null,
+            "description": "Reporting source. Must match the same report as place."
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50,
+            "default": 20
+          },
+          "offset": {
+            "type": "integer",
+            "minimum": 0,
+            "default": 0
+          }
+        },
+        "required": [
+          "event_id"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "dataset_version": {
+            "enum": [
+              "story-dataset-v1",
+              "story-dataset-v2"
+            ]
+          },
+          "evidence_state": {
+            "const": "internal_descriptive_only"
+          },
+          "restrictions": {
+            "type": "object",
+            "properties": {
+              "public_release_allowed": {
+                "const": false
+              },
+              "arrival_comparison_allowed": {
+                "const": false
+              }
+            },
+            "required": [
+              "public_release_allowed",
+              "arrival_comparison_allowed"
+            ]
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "event_id": {
+                  "type": "string"
+                },
+                "site_id": {
+                  "type": "string"
+                },
+                "label": {
+                  "type": "string"
+                },
+                "latitude": {
+                  "type": "number"
+                },
+                "longitude": {
+                  "type": "number"
+                },
+                "distance_km": {
+                  "type": "number"
+                },
+                "record_station_id": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "record_link": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "position_status": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "event_id",
+                "site_id",
+                "label",
+                "latitude",
+                "longitude"
+              ]
+            }
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50
+          },
+          "offset": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "dataset_version",
+          "evidence_state",
+          "restrictions",
+          "rows",
+          "total",
+          "limit",
+          "offset"
+        ]
+      }
+    },
+    {
+      "name": "stations",
+      "description": "Find station files within one event. Use the station_id with coverage. An empty page means no matching files here.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "event_id": {
+            "type": "string",
+            "description": "Event ID returned by events."
+          },
+          "station_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 128,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9]+$",
+            "description": "Exact case-sensitive station ID as text. Keep leading zeros."
+          },
+          "station_name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 128,
+            "minLength": 1,
+            "description": "Phrase in the source name or reviewed display name. Accents optional."
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50,
+            "default": 20
+          },
+          "offset": {
+            "type": "integer",
+            "minimum": 0,
+            "default": 0
+          }
+        },
+        "required": [
+          "event_id"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "dataset_version": {
+            "enum": [
+              "story-dataset-v1",
+              "story-dataset-v2"
+            ]
+          },
+          "evidence_state": {
+            "const": "internal_descriptive_only"
+          },
+          "restrictions": {
+            "type": "object",
+            "properties": {
+              "public_release_allowed": {
+                "const": false
+              },
+              "arrival_comparison_allowed": {
+                "const": false
+              }
+            },
+            "required": [
+              "public_release_allowed",
+              "arrival_comparison_allowed"
+            ]
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "event_id": {
+                  "type": "string"
+                },
+                "station_id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "display_name": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "records_schema_version": {
+                  "type": "string"
+                },
+                "rows": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "latitude": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "longitude": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "sources": {
+                  "type": "array",
+                  "items": {
+                    "type": "object"
+                  }
+                }
+              },
+              "required": [
+                "event_id",
+                "station_id",
+                "name",
+                "records_schema_version"
+              ]
+            }
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50
+          },
+          "offset": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "dataset_version",
+          "evidence_state",
+          "restrictions",
+          "rows",
+          "total",
+          "limit",
+          "offset"
+        ]
+      }
+    },
+    {
+      "name": "coverage",
+      "description": "Get one native coverage record. It may be large. Check the time basis.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "event_id": {
+            "type": "string",
+            "description": "Event ID returned by events."
+          },
+          "station_id": {
+            "type": "string",
+            "description": "ID returned by stations."
+          }
+        },
+        "required": [
+          "event_id",
+          "station_id"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "dataset_version": {
+            "enum": [
+              "story-dataset-v1",
+              "story-dataset-v2"
+            ]
+          },
+          "evidence_state": {
+            "const": "internal_descriptive_only"
+          },
+          "restrictions": {
+            "type": "object",
+            "properties": {
+              "public_release_allowed": {
+                "const": false
+              },
+              "arrival_comparison_allowed": {
+                "const": false
+              }
+            },
+            "required": [
+              "public_release_allowed",
+              "arrival_comparison_allowed"
+            ]
+          },
+          "coverage": {
+            "type": "object",
+            "properties": {
+              "event_id": {
+                "type": "string"
+              },
+              "station_id": {
+                "type": "string"
+              },
+              "records_schema_version": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "event_id",
+              "station_id",
+              "records_schema_version"
+            ]
+          }
+        },
+        "required": [
+          "dataset_version",
+          "evidence_state",
+          "restrictions",
+          "coverage"
+        ]
+      }
+    }
+  ]
+}

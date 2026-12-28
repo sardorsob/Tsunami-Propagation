@@ -1,6 +1,7 @@
 """The optional Atlas server works over the SDK's local stdio transport."""
 
 import asyncio
+import json
 import subprocess
 import sys
 from pathlib import Path
@@ -19,6 +20,33 @@ def _bootstrap(folder: Path, digest: str) -> str:
         f"atlas_dataset.V1_MANIFEST_SHA256 = {digest!r}; "
         f"runpy.run_module({MODULE!r}, run_name='__main__')"
     )
+
+
+def test_public_schemas_need_neither_sdk_nor_snapshot(tmp_path: Path) -> None:
+    # Python -S uses the standard library only. Point both snapshots at missing paths.
+    command = (
+        "import runpy; from pathlib import Path; from pipeline import atlas_dataset as a; "
+        f"a.V1_DATASET_DIR=a.V2_DATASET_DIR=Path({str(tmp_path)!r}); "
+        f"runpy.run_module({MODULE!r}, run_name='__main__')"
+    )
+    result = subprocess.run(
+        [sys.executable, "-B", "-S", "-c", command, "--schemas"],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        timeout=10,
+        check=True,
+    )
+    assert not result.stderr
+    assert str(ROOT) not in result.stdout and str(tmp_path) not in result.stdout
+    assert result.stdout == (ROOT / "app/scripts/mcp-tools.json").read_text()
+    document = json.loads(result.stdout)
+    assert document["schema_version"] == 1
+    assert len(document["tools"]) == 6
+    for tool in document["tools"]:
+        output = tool["outputSchema"]
+        assert {"dataset_version", "restrictions", "evidence_state"} <= set(output["required"])
+        assert tool["inputSchema"]["additionalProperties"] is False
 
 
 def test_sdk_is_optional_with_a_safe_startup_error() -> None:
@@ -88,6 +116,12 @@ def test_sdk_stdio_round_trip(tmp_path: Path) -> None:
             assert all(tool.annotations.readOnlyHint is True for tool in tools.values())
             assert "large" in tools["coverage"].description.lower()
 
+            schemas = json.loads((ROOT / "app/scripts/mcp-tools.json").read_text())
+            for spec in schemas["tools"]:
+                tool = tools[spec["name"]]
+                assert tool.inputSchema == spec["inputSchema"]
+                assert tool.outputSchema == spec["outputSchema"]
+                assert tool.description == spec["description"]
             event_fields = tools["events"].inputSchema["properties"]
             assert {"place", "station_id", "station_name", "source", "date_from", "date_to"} <= (
                 event_fields.keys()
