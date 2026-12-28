@@ -60,7 +60,7 @@ checkSitemap(sitemap, paths.map(path => site + path));
 assert.equal((await text("robots.txt")).trim(), `User-agent: *\nAllow: /\nSitemap: ${site}/sitemap.xml`);
 assert((await text("404.html")).includes('<meta name="robots" content="noindex">'));
 const card = await read("atlas-card.png");
-assert.equal(sha(card), "43ca4ee3a0ba18d5aabbbd58cea751fa946ff017547d5017aab60582afa069fe");
+assert.equal(sha(card), "8c55a484b4429bdc4d611e26e60b82b186618bba1acd0041ae4bc1028c26667f");
 const dimensions = {width: card.readUInt32BE(16), height: card.readUInt32BE(20)};
 const titles = new Set();
 for (const [i, path] of paths.entries()) {
