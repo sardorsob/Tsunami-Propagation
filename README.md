@@ -123,9 +123,13 @@ The [469 map files](app/atlas/maps) include 460 travel-time comparisons
 across 97 earthquakes and nine depth-only maps. The [2019–2026 extension](docs/data/modern-events.md)
 adds 57 earthquakes, including [Kamchatka in July 2025](https://tsunami-propagation-explorer.vercel.app/events/2025-07-29-kamchatka-peninsula-russia-232452/)
 and [Sanriku in April 2026](https://tsunami-propagation-explorer.vercel.app/events/2026-04-20-sanriku-japan-075258/).
-The local v2 dataset and MCP use the same 106 event IDs. Station traces, Lens B, reported arrivals
-and regional wave playback remain in the local research edition. See the
-[methods and credits](app/arcade-railway/credits.html) for interpretation and limits.
+The local v2 dataset and MCP use the same 106 event IDs. For 14 events,
+the public map can request station records directly from NOAA CO-OPS.
+The **Reported times** view also queries NOAA for historical reports.
+Both depend on network access and NOAA availability. The website bundles
+neither those responses nor the research snapshots. Regional wave playback
+requires the research edition. See the [methods and credits](app/arcade-railway/credits.html)
+for interpretation and limits.
 
 For Vercel, import this Git repository and set **Root Directory** to
 `app`. Leave the install, build and output settings at their defaults.
@@ -167,6 +171,30 @@ Preview it with `python3 -m http.server 8080 --bind 127.0.0.1 --directory site`.
 GitHub Pages serves the root of the `gh-pages` branch. After committing and
 pushing guide edits on `main`, publish only the site directory from that revision
 with `git subtree push --prefix=site origin gh-pages`.
+
+### Verify a public release
+
+After building the atlas, run these checks from the repository root.
+
+```sh
+node scripts/check-release.mjs
+```
+
+This offline check verifies the atlas and field guide sitemaps, canonical
+URLs, social preview tags and links to all 106 events. It also checks the
+atlas file list and all 469 decoded maps against their recorded checksums.
+
+Once both sites serve the revision under review, run
+`node scripts/check-release.mjs --live`. It reads about 250 MB from Vercel
+and GitHub Pages. It compares the public files with the local build, opens
+each shared map URL and checks that missing events, files and MCP routes
+return HTTP 404. It sends no local files and makes no changes to either site.
+
+Before promoting the site, inspect the preview artwork and try search on a
+phone and with a screen reader. Search for `Shingū 2004`, distinguish the two
+UTC times, open one result and reload its map. Check that the same event
+remains selected. Review [data reuse and repository visibility](#release-and-reuse)
+separately.
 
 ## Open locally
 
@@ -448,10 +476,13 @@ separately and identify the event, grid and source version behind each result.
 
 ## Release and reuse
 
-Git includes the public display grids. The local research bundle, raw and
-processed caches, and simulation frames remain outside Git.
-A successful build does not clear the files it embeds
-for redistribution. See [what the tracked files contain](docs/data-sources.md#check-a-snapshot-before-sharing-it).
+The public repository includes the display grids and some historical
+source excerpts in research artifacts. The full local research bundle,
+raw and processed caches, and simulation frames remain outside Git.
+The website file check covers only its build output. A clone also includes
+repository history. Review [what the tracked files contain](docs/data-sources.md#check-a-snapshot-before-sharing-it)
+before sharing a snapshot or changing repository visibility. The
+[data redistribution list](docs/data/redistribution.json) is empty.
 No repository-wide license has been selected.
 
 ### Rehearse a code-only export
