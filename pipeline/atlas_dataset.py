@@ -5,12 +5,14 @@ import io
 import json
 import math
 import os
+import re
 import stat
 import unicodedata
 from collections import Counter
 from collections.abc import Callable
 from contextlib import ExitStack
 from copy import deepcopy
+from datetime import date
 from hashlib import sha256
 from pathlib import Path
 from typing import Any, cast
@@ -184,6 +186,41 @@ def _fold(value: str) -> str:
     )
 
 
+def _name_key(value: str) -> str:
+    return re.sub(r"[\W_]+", " ", _fold(value)).strip()
+
+
+def _name_filter(value: str | None) -> str:
+    if value is None:
+        return ""
+    if type(value) is not str or len(value) > _MAX_QUERY_LENGTH or not (key := _name_key(value)):
+        raise ValueError("Use a name with letters or digits and at most 128 characters.")
+    return key
+
+
+def _check_date(value: str | None) -> None:
+    if value is None:
+        return
+    if type(value) is str and len(value) == 10:
+        try:
+            if date.fromisoformat(value).isoformat() == value:
+                return
+        except ValueError:
+            pass
+    raise ValueError("Use a valid UTC event date in YYYY-MM-DD format.")
+
+
+def _summaries(rows: list[Row], *fields: str) -> dict[str, Row]:
+    """Give one example in source order and the full count for each matching event."""
+    matches: dict[str, Row] = {}
+    for row in rows:
+        eid = row["event_id"]
+        if eid not in matches:
+            matches[eid] = {"count": 0, **{field: row[field] for field in fields}}
+        matches[eid]["count"] += 1
+    return matches
+
+
 class Atlas:
     """Query a verified snapshot without modifying it or turning reports into observations."""
 
@@ -275,14 +312,52 @@ class Atlas:
             ]
         return result
 
-    def events(self, query: str | None = None, limit: int | None = None, offset: int = 0) -> Row:
+    def events(
+        self,
+        query: str | None = None,
+        limit: int | None = None,
+        offset: int = 0,
+        *,
+        date_from: str | None = None,
+        date_to: str | None = None,
+        place: str | None = None,
+        source: str | None = None,
+        station_id: str | None = None,
+        station_name: str | None = None,
+    ) -> Row:
         rows = self._tables["events"]
         if query is not None:
             if type(query) is not str or len(query) > _MAX_QUERY_LENGTH:
                 raise ValueError("Search query must be text of at most 128 characters.")
             needle = _fold(query.strip())
             rows = [row for row in rows if self._matches(row, needle)]
-        if limit is None and type(offset) is int and offset == 0:
+        _check_date(date_from)
+        _check_date(date_to)
+        if date_from and date_to and date_from > date_to:
+            raise ValueError("date_from cannot be later than date_to.")
+        if date_from:
+            rows = [row for row in rows if row["origin_time_utc"][:10] >= date_from]
+        if date_to:
+            rows = [row for row in rows if row["origin_time_utc"][:10] <= date_to]
+
+        # Require each pair of filters on the same row. A station is not a report link.
+        groups: dict[str, dict[str, Row]] = {}
+        if source is not None or place is not None:
+            groups["reports"] = _summaries(
+                self._reports(source, place), "report_id", "place_text", "site_id", "source"
+            )
+        if station_id is not None or station_name is not None:
+            groups["stations"] = _summaries(
+                self._stations(station_id, station_name), "station_id", "name"
+            )
+        if groups:
+            rows = [
+                {**row, "matches": {key: group[row["event_id"]] for key, group in groups.items()}}
+                for row in rows
+                if all(row["event_id"] in group for group in groups.values())
+            ]
+        elif not (date_from or date_to) and limit is None and type(offset) is int and offset == 0:
+            # Existing clients rely on the complete event list for the original call.
             return self._response(rows=rows, total=len(rows))
         return self._slice(rows, 20 if limit is None else limit, offset)
 
@@ -310,29 +385,78 @@ class Atlas:
             rows=rows[offset : offset + limit], total=len(rows), offset=offset, limit=limit
         )
 
-    def _page(
-        self, table: str, event_id: str, limit: int, offset: int, source: str | None = None
-    ) -> Row:
-        self._require_event(event_id)
-        rows = [
-            row
-            for row in self._tables[table]
-            if row["event_id"] == event_id and (source is None or row["source"] == source)
-        ]
-        return self._slice(rows, limit, offset)
-
-    def reports(
-        self, event_id: str, source: str | None = None, limit: int = 20, offset: int = 0
-    ) -> Row:
+    def _reports(
+        self, source: str | None, place: str | None, event_id: str | None = None
+    ) -> list[Row]:
         if source is not None and (type(source) is not str or source not in ("ntwc", "ncei")):
             raise ValueError("Source must be ntwc or ncei.")
-        return self._page("reports", event_id, limit, offset, source)
+        key = _name_filter(place)
+        return [
+            row
+            for row in self._tables["reports"]
+            if (event_id is None or row["event_id"] == event_id)
+            and (source is None or row["source"] == source)
+            and (not key or key in _name_key(row["place_text"] or ""))
+        ]
 
-    def places(self, event_id: str, limit: int = 20, offset: int = 0) -> Row:
-        return self._page("places", event_id, limit, offset)
+    def reports(
+        self,
+        event_id: str,
+        source: str | None = None,
+        limit: int = 20,
+        offset: int = 0,
+        *,
+        place: str | None = None,
+    ) -> Row:
+        self._require_event(event_id)
+        return self._slice(self._reports(source, place, event_id), limit, offset)
 
-    def stations(self, event_id: str, limit: int = 20, offset: int = 0) -> Row:
-        return self._page("stations", event_id, limit, offset)
+    def places(
+        self,
+        event_id: str,
+        limit: int = 20,
+        offset: int = 0,
+        *,
+        place: str | None = None,
+        source: str | None = None,
+    ) -> Row:
+        self._require_event(event_id)
+        rows = [row for row in self._tables["places"] if row["event_id"] == event_id]
+        if place is not None or source is not None:
+            # Only follow site IDs within this event. Unplaced reports stay in reports.
+            sites = {r["site_id"] for r in self._reports(source, place, event_id)}
+            rows = [row for row in rows if row["site_id"] in sites]
+        return self._slice(rows, limit, offset)
+
+    def _stations(
+        self, station_id: str | None, station_name: str | None, event_id: str | None = None
+    ) -> list[Row]:
+        if station_id is not None and (
+            type(station_id) is not str
+            or not 1 <= len(station_id) <= _MAX_QUERY_LENGTH
+            or not station_id.isalnum()
+        ):
+            raise ValueError("Use an exact station ID as text, including any leading zeros.")
+        key = _name_filter(station_name)
+        return [
+            row
+            for row in self._tables["stations"]
+            if (event_id is None or row["event_id"] == event_id)
+            and (station_id is None or row["station_id"] == station_id)
+            and (not key or key in _name_key(row["name"] or ""))
+        ]
+
+    def stations(
+        self,
+        event_id: str,
+        limit: int = 20,
+        offset: int = 0,
+        *,
+        station_id: str | None = None,
+        station_name: str | None = None,
+    ) -> Row:
+        self._require_event(event_id)
+        return self._slice(self._stations(station_id, station_name, event_id), limit, offset)
 
     def coverage(self, event_id: str, station_id: str) -> Row:
         self._require_event(event_id)

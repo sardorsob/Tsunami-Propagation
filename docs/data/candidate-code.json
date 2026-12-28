@@ -11,7 +11,7 @@
     },
     {
       "path": "pipeline/atlas_dataset.py",
-      "sha256": "1e7556223caaa9700b9418ad9e4dffa268e1f23e6fccc17e9eae330f2b83df23"
+      "sha256": "dde1482a57f8c030e1c8e37677a229ea5089cfc8db425417d73363f317b76327"
     },
     {
       "path": "scripts/story/atlas_mcp.py",

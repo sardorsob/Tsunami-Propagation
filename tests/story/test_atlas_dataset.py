@@ -245,3 +245,86 @@ def test_rejects_bad_output_entries_even_with_a_matching_manifest_pin(
     with pytest.raises(ValueError) as exc:
         atlas_dataset.load("v1")
     assert "private-token" not in str(exc.value)
+
+
+def test_discover_report_places_without_guessing_a_station(snapshot: Path) -> None:
+    from pipeline import atlas_dataset
+
+    atlas = atlas_dataset.load("v1")
+    original = atlas.events()
+    for term in ("test gauge", "Test_GÁUGE", "TeSt,    gauge", "te\u0301st-gaUge"):
+        result = atlas.events(place=term, source="ncei")
+        assert (result["total"], result["limit"], result["offset"]) == (1, 20, 0)
+        match = result["rows"][0]["matches"]["reports"]
+        assert match == {
+            "count": 1,
+            "report_id": "r2",
+            "place_text": "Test gauge",
+            "site_id": "009",
+            "source": "ncei",
+        }
+        assert atlas.reports("001", source="ncei", place=term)["rows"][0]["report_id"] == "r2"
+        assert atlas.places("001", place=term)["rows"][0]["site_id"] == "009"
+    # NTWC rows exist for this event, but neither reports this place.
+    assert atlas.events(source="ntwc", place="test gauge")["total"] == 0
+    assert atlas.places("001", source="ntwc")["total"] == 0
+    assert atlas.events(source="ntwc")["rows"][0]["matches"]["reports"]["count"] == 2
+    assert atlas.events(place="Unplaced")["rows"][0]["matches"]["reports"]["site_id"] is None
+    assert atlas.places("001", place="Unplaced")["rows"] == []
+    assert atlas.reports("001", place="unplaced")["rows"][0]["reported_minutes"] == 0
+    assert atlas.events(place="test", station_id="045")["total"] == 1
+    assert atlas.stations("001", station_name="test gauge")["total"] == 0
+    assert atlas.events() == original
+    assert "matches" not in original["rows"][0]
+
+
+def test_station_discovery_keeps_exact_ids_and_native_names(snapshot: Path) -> None:
+    from pipeline import atlas_dataset
+
+    atlas = atlas_dataset.load("v1")
+    found = atlas.events(station_name="fixture", station_id="045")
+    match = found["rows"][0]["matches"]["stations"]
+    assert match["count"] == 1 and match["station_id"] == "045"
+    assert atlas.events(station_name="coast", station_id="045")["total"] == 0
+    assert atlas.events(station_id="45")["total"] == 0
+    assert atlas.stations("001", station_id="45")["total"] == 0
+    assert atlas.stations("001", station_name="DÁRT")["rows"][0]["name"] == "DART fixture"
+    assert atlas.stations("001", station_name="fixture", limit=1, offset=1)["total"] == 2
+    assert atlas.stations("002", station_id="045")["rows"] == []
+    assert atlas.coverage("001", match["station_id"])["coverage"]["station_id"] == "045"
+
+
+def test_discovery_validates_filters_even_for_empty_matches(snapshot: Path) -> None:
+    from pipeline import atlas_dataset
+
+    atlas = atlas_dataset.load("v1")
+    # Exercise malformed JSON arguments at the runtime boundary.
+    cases: tuple[dict[str, Any], ...] = (
+        {"place": " --_ "},
+        {"place": "x" * 129},
+        {"place": True},
+        {"station_name": "\u0301"},
+        {"station_name": []},
+        {"station_id": 45},
+        {"station_id": " 045"},
+        {"station_id": ""},
+        {"station_id": "a" * 129},
+        {"date_from": "2011-02-29"},
+        {"date_from": "20110311"},
+        {"date_from": 2011},
+        {"date_to": "2011-03-11Z"},
+        {"date_from": "2011-03-12", "date_to": "2011-03-10"},
+        {"source": "private-canary"},
+        {"source": {}},
+    )
+    for bad in cases:
+        with pytest.raises(ValueError) as error:
+            atlas.events(query="absent", **bad)
+        assert "private-canary" not in str(error.value)
+    for bad_value in ("", "   ", "x" * 129):
+        with pytest.raises(ValueError):
+            atlas.reports("002", place=bad_value)
+        with pytest.raises(ValueError):
+            atlas.places("002", place=bad_value)
+        with pytest.raises(ValueError):
+            atlas.stations("002", station_name=bad_value)

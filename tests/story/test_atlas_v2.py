@@ -186,3 +186,24 @@ def test_real_event_inventory_and_native_evidence() -> None:
     assert atlas.coverage("us6000qw60", "21419")["coverage"]["time_basis"] == "unknown"
     assert atlas.reports("us6000u4j2")["total"] == 5
     assert atlas.stations("us6000u4j2")["rows"] == []
+
+
+def test_search_date_range_and_paging(snapshot: Path) -> None:
+    atlas = dataset.load()
+    first = "2011-03-11"
+    last = "2026-10-24"
+    assert atlas.events(date_from=first, date_to=first)["rows"][0]["event_id"] == "001"
+    assert atlas.events(date_from=last, date_to=last)["rows"][0]["event_id"] == "002"
+    assert atlas.events(date_from="2026-10-25")["total"] == 0
+    assert atlas.events(date_to="2011-03-10")["total"] == 0
+    assert atlas.events("pacifica", date_to="2012-01-01")["rows"] == []
+    assert atlas.events(date_from="2024-02-29", station_id="045")["rows"] == []
+    unfiltered = atlas.events()["rows"]
+    for limit in (1, 2, 20, 50):
+        pages = [
+            atlas.events(date_from=first, date_to=last, limit=limit, offset=i)
+            for i in range(0, 3, limit)
+        ]
+        assert all(p["total"] == 2 for p in pages)
+        assert [row for p in pages for row in p["rows"]] == unfiltered
+    assert atlas.events(source="ncei", limit=1, offset=1)["rows"] == []
