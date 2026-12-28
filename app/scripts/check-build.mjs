@@ -40,6 +40,19 @@ const guides = [...listing.matchAll(/href="(\/events\/[a-z0-9-]+\/)"/g)].map(m =
 assert.equal(new Set(guides).size, events.length);
 assert.deepEqual(guides, events.map(eventPath));
 const paths = ["/", "/credits.html", "/mcp/", "/methods/", "/data/", "/developers/", "/events/", ...guides];
+const metadata = ["developers/events.json", "developers/mcp-tools.json"];
+const catalog = JSON.parse(await text(metadata[0]));
+assert.deepEqual(catalog, {
+  schema_version: 1,
+  events: events.map(e => ({
+    event_id: e.id, label: e.label, origin_time_utc: e.utc,
+    map_type: e.family === "depth" ? "depth" : "travel",
+    guide_url: site + eventPath(e), map_url: site + mapPath(e.id),
+  })),
+}, "Event metadata must project only the approved public fields");
+const schemas = await read(metadata[1]);
+assert.equal(sha(schemas), "38f79f5ca53f4edec1496122eb047bcaa93ead374d809f7028132f0ce159d6a0");
+assert.deepEqual(schemas, await readFile(new URL("./mcp-tools.json", import.meta.url)));
 const names = paths.map(path => path.slice(1) + (path.endsWith("/") ? "index.html" : ""));
 const sitemap = await text("sitemap.xml");
 assert.deepEqual([...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map(m => m[1]).sort(),
@@ -58,8 +71,15 @@ for (const [i, path] of paths.entries()) {
   assert.equal(json.url, site + path);
   assert(json.description && json.name);
   for (const link of page.matchAll(/<a [^>]*href="([^"]+)"/g)) {
-    const target = link[1].split("?")[0];
-    if (target.startsWith("/")) assert(paths.includes(target) || target === "/demos.html", path + " → " + target);
+    const [href, fragment] = link[1].split("#");
+    const target = href.split("?")[0] || path;
+    if (!target.startsWith("/")) continue;
+    assert(paths.includes(target) || target === "/demos.html" || metadata.includes(target.slice(1)),
+      path + " → " + target);
+    if (fragment) {
+      const body = target === path ? page : await text(names[paths.indexOf(target)]);
+      assert(body.includes('id="' + fragment + '"'), path + " → " + link[1]);
+    }
   }
   titles.add(page.match(/<title>(.+?)<\/title>/)[1]);
 }
@@ -78,7 +98,7 @@ for (const [i, event] of events.entries()) {
   assert.equal(guide.match(/<li>/g).length, event.modes.length);
 }
 const entries = await readdir(root, { withFileTypes: true, recursive: true });
-const expected = new Set([...maps, ...names, "404.html", "catalog.js", "discovery.css", "event-search.js", "demos.html", "atlas-card.png", "robots.txt", "sitemap.xml"]);
+const expected = new Set([...maps, ...names, ...metadata, "developers/copy.js", "404.html", "catalog.js", "discovery.css", "event-search.js", "demos.html", "atlas-card.png", "robots.txt", "sitemap.xml"]);
 const generated = ["demos.js", "demos.css", "land-50m.js", "borders-50m.js", "relief.webp"];
 for (const file of entries) {
   const path = relative(fileURLToPath(root), join(file.parentPath, file.name)).split(sep).join("/");

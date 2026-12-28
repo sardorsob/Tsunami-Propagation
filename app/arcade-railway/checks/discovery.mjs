@@ -8,7 +8,9 @@ const { events } = JSON.parse(readFileSync(new URL("../../atlas/screened.json", 
 const pw = createRequire(import.meta.url)(process.env.PLAYWRIGHT_MODULE ?? "playwright");
 const mobile = process.argv.includes("--mobile");
 const base = "http://127.0.0.1:4173";
-const browser = await (mobile ? pw.webkit : pw.chromium).launch();
+const browser = await (mobile ? pw.webkit : pw.chromium).launch(
+  mobile && process.env.WEBKIT_PATH ? { executablePath: process.env.WEBKIT_PATH } : {}
+);
 const errors = [];
 try {
   const page = await browser.newPage({
@@ -112,18 +114,52 @@ try {
   await hit(q(".directory li:visible a").first());
   await page.getByRole("link", {name:/Compare offshore depths/}).waitFor();
   assert.equal(await q("main").getByText("Open travel time map", {exact:false}).count(),0);
+  // Exercise both outcomes without touching a tester's system clipboard.
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, "clipboard", { value: {
+      async writeText(value) {
+        if (window.denyCopy) throw new Error("Clipboard unavailable");
+        window.copied = value;
+      },
+    } });
+  });
   for (const path of ["/methods/","/data/","/developers/","/mcp/"]) {
     await page.goto(base+path);
     await snap(path.split("/").filter(Boolean).at(-1));
   }
   await page.getByRole("heading", {name:"Local tsunami MCP server"}).waitFor();
-  assert.equal(await q('main pre code').first().textContent(), '{"name":"events","arguments":{"query":"Tohoku"}}');
+  const config = q('pre[data-copy="client configuration"]');
+  const launch = JSON.parse(await config.textContent()).mcpServers["tsunami-atlas"];
+  assert.deepEqual(launch.args, ["-m", "scripts.story.atlas_mcp"]);
+  assert.equal(launch.command, launch.cwd + "/.venv/bin/python");
+  await hit(button("Copy client configuration"));
+  assert.equal(await page.evaluate(() => window.copied), await config.textContent());
+  await hit(page.getByRole("link", {name:"Example calls"}));
+  const example = q("details.example").first();
+  await hit(example.locator("summary"));
+  const call = example.locator('pre[data-copy="MCP call"]');
+  assert.equal(await call.textContent(), '{"name":"events","arguments":{"query":"Tohoku"}}');
+  await hit(example.getByRole("button", {name:"Copy MCP call"}));
+  assert.equal(await page.evaluate(() => window.copied), await call.textContent());
+  await page.evaluate(() => { window.denyCopy = true; });
+  await hit(example.getByRole("button", {name:"Copy CLI command"}));
+  await example.getByText(/copy it manually/).waitFor();
+  await snap("example");
+  const catalog = await (await page.request.get(base + "/developers/events.json")).json();
+  assert.deepEqual(catalog.events.map(e => e.event_id), events.map(e => e.id));
+  const schemas = await (await page.request.get(base + "/developers/mcp-tools.json")).json();
+  assert.equal(schemas.tools.length, 6);
   const noScript = await browser.newPage({javaScriptEnabled:false});
   await noScript.goto(base);
   await noScript.locator('main a[href="/events/"]').first().click();
   assert.equal(await noScript.locator(".directory li").count(),events.length);
   await noScript.locator(".directory li a").first().click();
   assert.equal(await noScript.locator("main .action").getAttribute("href"),mapPath(events[0].id));
+  await noScript.goto(base + "/developers/");
+  await noScript.locator('main a[href="/mcp/"]').click();
+  await noScript.locator("details.example summary").first().click();
+  await noScript.locator('pre[data-copy="MCP call"]').first().waitFor();
+  assert.equal(await noScript.locator("button").count(), 0);
   for (const path of ["/events/unknown/","/missing.bin","/data/events.json","/stations.index","/api/mcp","/mcp/tools"]) {
     assert.equal((await page.request.get(base + path)).status(),404,path);
   }

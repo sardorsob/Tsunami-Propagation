@@ -9,6 +9,8 @@ from datetime import datetime
 from html import escape
 from pathlib import Path
 
+from developer_docs import mcp_guide
+
 SITE = "https://tsunami-propagation-explorer.vercel.app"
 REPO = "https://github.com/sardorsob/Tsunami-Propagation"
 NAME = "Tsunami Propagation Explorer"
@@ -34,46 +36,6 @@ POINT_LIMITS = {
     "usp000h2g9": "Only the first Sola shock sets the clock. The stronger later shock is excluded.",
 }
 
-MCP = f"""
-<h1>Local tsunami MCP server</h1>
-<p>Use the Model Context Protocol (MCP) to explore historical tsunami reports with a local
-research assistant. The v2 snapshot covers 106 selected earthquakes from 1996 through October 2026, with 3,594 reports and 347 station entries. It reads a verified snapshot on your computer over standard
-input and output. This website has no hosted MCP endpoint.</p>
-<h2>Before you connect</h2>
-<p>You need Python 3.12 or 3.13, uv, the
-<a href="{REPO}">project checkout</a> and the
-<a href="{REPO}/blob/main/docs/data/atlas-dataset-v2.md">verified v2 snapshot</a>.
-The public checkout and map files alone cannot supply the research dataset.
-Keep the client and model fully local. Do not forward results to hosted services.</p>
-<h2>Set up a local client</h2>
-<ol><li>From the repository root, run <code>uv sync --locked --inexact --group mcp</code>.</li>
-<li>Set the working directory to that root and the command to the absolute path
-of <code>.venv/bin/python</code> inside it.</li>
-<li>Pass <code>["-m", "scripts.story.atlas_mcp"]</code> as arguments.
-The client starts the process and the server verifies the snapshot.</li></ol>
-<h2>Follow a report from earthquake to station</h2>
-<p>Call <code>describe</code> to check coverage, then
-<code>events</code> with <code>{{"query":"Tohoku"}}</code>.
-Use the returned event ID with <code>reports</code> and <code>places</code> to locate a report.
-Try <code>stations</code> with <code>{{"event_id":"official20110311054624120_30"}}</code>
-and use <code>coverage</code> to check a station's available records.</p>
-<h2>Example MCP call</h2>
-<p>After initialization, inspect the tool schemas with <code>tools/list</code>. Pass the following parameters to <code>tools/call</code> on the local client.</p>
-<pre><code>{{"name":"events","arguments":{{"query":"Tohoku"}}}}</code></pre>
-<p>The local lookup accepts Tōhoku and Tohoku. Use the returned ID to request reports. Keep reported times, published estimates and model clocks separate.</p>
-<h2>Find a newer event</h2>
-<p>Several earthquakes match Kamchatka in 2025. Include the UTC date to select the 29 July event.</p>
-<pre><code>{{"name":"events","arguments":{{"query":"Kamchatka 2025-07-29"}}}}</code></pre>
-<pre><code>{{"name":"stations","arguments":{{"event_id":"us6000qw60","offset":60,"limit":10}}}}</code></pre>
-<pre><code>{{"name":"coverage","arguments":{{"event_id":"us6000qw60","station_id":"21419"}}}}</code></pre>
-<p>These 86 station files have an unresolved time basis. Keep their timestamps separate from UTC. The 57 newer earthquakes follow different selection rules from the original 49.
-Only 217 of the 1,683 newer reports include a complete positive duration. Maximum-wave times and arrival components remain separate.</p>
-<p>To replay the original 49 events, add <code>--dataset v1</code> to the server command. Use <code>describe</code> to confirm the version.</p>
-<p>All six queries are read-only. A nearby gauge may differ from the instrument behind
-a report. An arrival estimate alone cannot tell you when a warning reached residents.</p>
-<p><a href="{REPO}#local-tsunami-mcp-server">Setup and command-line examples on GitHub ↗</a></p>
-<p><a href="https://sardorsob.github.io/Tsunami-Propagation/mcp/">Walk through a station coverage query ↗</a></p>
-"""
 
 
 def metadata(path, title, description, kind="WebPage"):
@@ -152,7 +114,7 @@ def publish(public: Path, index: Path):
         "/mcp/",
         "Tsunami data MCP server for local research",
         "Use six local MCP tools to explore 106 historical earthquakes, 3,594 reports, places and station coverage.",
-        MCP,
+        mcp_guide(REPO, json.loads((scripts / "mcp-tools.json").read_text())["tools"]),
         "TechArticle",
     )
     write(
@@ -190,19 +152,80 @@ def publish(public: Path, index: Path):
         This site does not offer those files for download.</p>""",
     )
     events = json.loads(index.read_text())["events"]
+
+    def guide_path(event):
+        slug = unicodedata.normalize("NFKD", event["label"]).encode("ascii", "ignore").decode()
+        slug = re.sub("[^a-z0-9]+", "-", slug.lower()).strip("-")
+        utc = datetime.fromisoformat(event["utc"].replace("Z", "+00:00"))
+        return f"/events/{utc:%Y-%m-%d}-{slug}-{utc:%H%M%S}/"
+
+    # Project the public guide fields explicitly. The full map index is not a catalog export.
+    catalog = {
+        "schema_version": 1,
+        "events": [
+            {
+                "event_id": event["id"],
+                "label": event["label"],
+                "origin_time_utc": event["utc"],
+                "map_type": "depth" if event["family"] == "depth" else "travel",
+                "guide_url": SITE + guide_path(event),
+                "map_url": f"{SITE}/demos.html?view=explore&event={event['id']}",
+            }
+            for event in events
+        ],
+    }
+    developers = public / "developers"
+    developers.mkdir(exist_ok=True)
+    (developers / "events.json").write_text(
+        json.dumps(catalog, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+    )
+    shutil.copyfile(scripts / "mcp-tools.json", developers / "mcp-tools.json")
+    shutil.copyfile(scripts / "developer-copy.js", developers / "copy.js")
     example = escape(events[0]["id"])
     write(
         "/developers/",
-        "Developer guide",
-        "Link to the map by USGS event ID and learn about the separate local research tools.",
-        f"""<div class="kicker">Developers</div><h1>Link to an event</h1>
-        <p>Choose an event in the <a href="/events/">directory</a> to find its USGS ID. Use Share on the map to copy its default view.
-        The link leaves out playback time and comparison settings.</p>
+        "Tsunami event catalog and developer guide",
+        "Use public JSON to link to 106 historical earthquakes, or explore the six local research tools with Python and MCP.",
+        f"""<div class="kicker">Developer guide</div>
+        <h1>Find an event by ID</h1>
+        <p>Building a timeline or linking to a map? Start with the public catalog.
+        For historical reports or station files, use the <a href="/mcp/">local MCP and Python guide</a>
+        with a verified research snapshot.</p>
+        <a class="action" href="/developers/events.json">Open catalog · JSON</a>
+        <h2>Read the public catalog</h2>
+        <p>One static file lists all 106 selected earthquakes. Fetch it once and filter locally.
+        The catalog contains event metadata and links. Research reports, station records and waveforms stay local.</p>
+        <pre><code>curl -fsS {SITE}/developers/events.json</code></pre>
+        <p>Check <code>schema_version</code> for version 1 and read the <code>events</code> array.
+        Each entry has six fields.</p>
+        <ul>
+        <li><code>event_id</code> is the USGS ComCat identifier. Use it as a string across tools.</li>
+        <li><code>label</code> and <code>origin_time_utc</code> identify the place and UTC earthquake origin.
+        Check the full timestamp because names and even calendar dates can repeat.</li>
+        <li><code>map_type</code> is <code>travel</code> for 97 modeled travel-time maps or
+        <code>depth</code> for nine offshore depth maps.</li>
+        <li><code>guide_url</code> opens the event guide.
+        <code>map_url</code> opens the interactive map without a saved time or comparison setting.</li>
+        </ul>
+        <h2>Link to an event</h2>
+        <p>For example, look up <code>{example}</code> to find
+        <a href="{guide_path(events[0])}">{escape(events[0]["label"])}</a>.
+        Copy its <code>map_url</code> or use the same path on this site.</p>
         <pre><code>/demos.html?view=explore&amp;event={example}</code></pre>
-        <a href="/demos.html?view=explore&amp;event={example}">Open the {escape(events[0]["label"])} example →</a>
-        <h2>Local research tools</h2>
-        <p>The site serves static pages and map files. There is no hosted query API or MCP endpoint.</p>
-        <a href="/mcp/">Set up the six local MCP queries →</a>""",
+        <a href="/demos.html?view=explore&amp;event={example}">Open the example map →</a>
+        <h2>Choose a local tool</h2>
+        <p>Read the <a href="/developers/mcp-tools.json">six tool definitions · JSON</a>
+        without installing anything. Each entry includes a name, description,
+        <code>inputSchema</code> and <code>outputSchema</code>. These are static definitions.
+        There is no hosted query API or MCP endpoint.</p>
+        <p><a href="/mcp/#setup">Configure a local client</a> ·
+        <a href="/mcp/#tools">Find a question and copy a call</a> ·
+        <a href="/mcp/#errors">Troubleshoot a query</a></p>
+        <h2>Sources and limits</h2>
+        <p>The <a href="/events/">event directory</a> and JSON catalog share the same reviewed list.
+        Each guide links to its USGS origin. Read the
+        <a href="/data/">selection rules</a> and <a href="/credits.html">map methods and credits</a>
+        before interpreting or reusing a result. A modeled travel time cannot establish an observed arrival.</p>""",
         "TechArticle",
     )
     write(
@@ -211,12 +234,6 @@ def publish(public: Path, index: Path):
         "Find another event.",
         '<h1>Event or page unavailable</h1><a href="/events/">Find an event in the directory →</a>',
     )
-
-    def guide_path(event):
-        slug = unicodedata.normalize("NFKD", event["label"]).encode("ascii", "ignore").decode()
-        slug = re.sub("[^a-z0-9]+", "-", slug.lower()).strip("-")
-        utc = datetime.fromisoformat(event["utc"].replace("Z", "+00:00"))
-        return f"/events/{utc:%Y-%m-%d}-{slug}-{utc:%H%M%S}/"
 
     directory = []
     for event in events:
