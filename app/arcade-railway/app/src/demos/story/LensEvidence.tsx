@@ -1,5 +1,6 @@
 import {useMemo} from "react";
 import type {CSSProperties} from "react";
+import {tenMinuteCounts} from "../noaaObservations";
 import {isSlice} from "../slices";
 import type {AnySelection} from "../types";
 import {SliceChart} from "../RecordChart";
@@ -77,10 +78,7 @@ export function LensEvidence(props:Props){
   </div>;
   const from=Date.parse(props.origin)+level*600000;
   const records=a&&isSlice(a)?a.records:null;
-  const samples=useMemo(()=>records?records.rows.filter(r=>{
-    const time=Date.parse(r.timestamp_utc);
-    return time>=from&&time<from+600000&&r.numeric_value!==null;
-  }):null,[records,from]);
+  const samples=useMemo(()=>records?tenMinuteCounts(records,Date.parse(props.origin)):null,[records,props.origin]);
   const timing=<>
     {props.location&&<p><b>{props.location}</b> · Tap to inspect</p>}
     <h2>{hover?"Pointer":"Lens A"} · modeled travel</h2>
@@ -96,7 +94,7 @@ export function LensEvidence(props:Props){
     <section className="story-arm story-arm--side lens-data" style={styles.support} aria-label="Lens context">
       {b?<Gauge selection={b} side="B" props={props}/>:a?<>{samples&&level<180&&<div className="lens-window">
         <h2>Gauge A · {new Date(from).toISOString().slice(11,16)} UTC</h2>
-        <p><b>{samples.length} readings</b> in this 10 min interval · NOAA CO-OPS</p>
+        <p><b>{samples[level]} readings</b> in this 10 min interval · NOAA CO-OPS</p>
         <p>Raw water levels include tides. Gaps stay blank.</p>
       </div>}{timing}{distribution}</>:<>
         {tileMap}<p>Hover to inspect. Tap a location or drag the map to move Lens A.</p></>}

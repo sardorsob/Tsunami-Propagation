@@ -89,13 +89,25 @@ export function SliceChart({station,records,role,cursorMs,height=210,compact=fal
   const x=(t:number)=>left+(t-start)/Math.max(1,end-start)*(width-left-right);
   const y=(v:number)=>domain?height-bottom-(v-domain[0])/(domain[1]-domain[0])*(height-top-bottom):0;
   const cursor=cursorMs!==undefined&&cursorMs>=start&&(closeUp?cursorMs<=end:cursorMs<end)?cursorMs:null;
+  // The clock moves the split, not the point coordinates. Retain the same SVG
+  // precision and start a fresh path on each side of every data gap.
+  const coordinates=useMemo(()=>segments.map(s=>s.map(p=>
+    `${+x(p.t).toFixed(2)},${+y(p.v).toFixed(2)}`)),[segments,start,end,width,height,left,domain]);
   const [path,after]=useMemo(()=>{
-    const line=(s:SlicePoint[])=>s.map((p,i)=>`${i?"L":"M"}${+x(p.t).toFixed(2)},${+y(p.v).toFixed(2)}`).join("")+(s.length===1?"h0.01":"");
-    if(cursor===null||closeUp)return [segments.map(line).join(""),""];
-    // Inside a segment time never steps back (a backward step starts the next one), so the part up to the clock is a prefix; the dimmed
-    // part starts at its last point, so the line stays whole.
-    const parts=segments.map(s=>{const i=s.findIndex(p=>p.t>cursor);return i<0?[s,[]]:[s.slice(0,i),s.slice(Math.max(0,i-1))];});
-    return [parts.map(([a])=>line(a)).join(""),parts.map(([,b])=>line(b)).join("")];},[segments,width,domain,height,cursor]);
+    const line=(points:string[])=>points.length?"M"+points.join("L")+(points.length===1?"h0.01":""):"";
+    if(cursor===null||closeUp)return [coordinates.map(line).join(""),""];
+    let past="",future="";
+    segments.forEach((segment,index)=>{
+      const points=coordinates[index],split=segment.findIndex(p=>p.t>cursor);
+      if(split<0)past+=line(points);
+      else{
+        past+=line(points.slice(0,split));
+        // Share the last reached point so the line stays whole across the cursor.
+        future+=line(points.slice(Math.max(0,split-1)));
+      }
+    });
+    return [past,future];
+  },[segments,coordinates,cursor,closeUp]);
   const n=segments.reduce((sum,s)=>sum+s.length,0);
   return <div className="record-chart" ref={container}>
     <h3>{label} <span>({station.units})</span></h3>

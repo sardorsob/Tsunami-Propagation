@@ -30,3 +30,13 @@ export function observations(m:SliceView,s:SliceStation,json:unknown):SliceRecor
   return {station_id:s.station_id,rows,segments,window:m.window,
     counts:{rows:rows.length,blank,duplicates_dropped:0,outside_window:0,backward_steps:0}};
 }
+
+// Segments already contain the numeric UTC times of nonblank readings, including zeros.
+export function tenMinuteCounts(records:SliceRecords,origin:number){
+  const counts=Array<number>(180).fill(0);
+  for(const segment of records.segments)for(const {t} of segment){
+    const bin=Math.floor((t-origin)/600_000);
+    if(bin>=0&&bin<counts.length)counts[bin]++;
+  }
+  return counts;
+}
