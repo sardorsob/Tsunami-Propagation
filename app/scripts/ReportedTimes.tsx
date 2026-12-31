@@ -27,13 +27,17 @@ function arrival(r:Report){
 }
 const distance=(r:Report)=>typeof r.distFromSource==="number"&&r.distFromSource>=0?r.distFromSource:Infinity;
 
+// Keep only the last complete response in this document. Reload always refreshes it.
+let lastReport:{id:number;rows:Report[];verifiedAt:number}|undefined;
+const lifetimeMs=60_000;
+
 async function reports(id:number,signal:AbortSignal){
   const seen=new Set<number>(), rows:Report[]=[];
   let pages=1,total=0;
   for(let page=1;page<=pages;page++){
     const url="https://www.ngdc.noaa.gov/hazel/hazard-service/api/v1/tsunamis/runups?tsunamiEventId="+id+
       "&typeMeasurementId=2&typeMeasurementId=3&itemsPerPage=200&page="+page;
-    const res=await fetch(url,{signal,credentials:"omit",redirect:"error",referrerPolicy:"no-referrer"});
+    const res=await fetch(url,{signal,cache:"no-store",credentials:"omit",redirect:"error",referrerPolicy:"no-referrer"});
     if(!res.ok)throw Error();
     const d=await res.json();
     if(d.page!==page||!valid(d.totalPages,50)||!valid(d.totalItems,10000)||!Array.isArray(d.items)||
@@ -55,10 +59,23 @@ function GaugeRows({id}:{id:number}){
   const [rows,setRows]=useState<Report[]|null>();
   const [sort,order]=useState("time"),[query,search]=useState("");
   useEffect(()=>{
+    if(lastReport?.id===id){
+      const age=Date.now()-lastReport.verifiedAt;
+      if(age>=0&&age<lifetimeMs){
+        setRows(lastReport.rows);
+        return;
+      }
+      lastReport=undefined;
+    }
     const controller=new AbortController();
+    const signal=AbortSignal.any([controller.signal,AbortSignal.timeout(30000)]);
     setRows(undefined);
-    reports(id,AbortSignal.any([controller.signal,AbortSignal.timeout(30000)]))
-      .then(data=>{if(!controller.signal.aborted)setRows(data);})
+    reports(id,signal)
+      .then(data=>{
+        signal.throwIfAborted();
+        lastReport={id,rows:data,verifiedAt:Date.now()};
+        setRows(data);
+      })
       .catch(()=>{if(!controller.signal.aborted)setRows(null);});
     return ()=>controller.abort();
   },[id,attempt]);
