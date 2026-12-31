@@ -51,7 +51,7 @@ async function run(pair,index,mode){
     await page.addInitScript(()=>{
       window.marks={};
       new PerformanceObserver(list=>{
-        for(const e of list.getEntries()) Object.assign(marks,{lcp:e.startTime,element:e.element?.tagName});
+        for(const e of list.getEntries()) Object.assign(marks,{lcp:e.startTime,element:e.element?.tagName??e.url});
       }).observe({type:"largest-contentful-paint",buffered:true});
       function frame(t){
         if(document.querySelector(".events-open:enabled")) marks.shell??=t;
@@ -80,7 +80,12 @@ async function run(pair,index,mode){
         .map(e=>[new URL(e.name).pathname,e.startTime,e.transferSize])}));
       console.log(JSON.stringify({pair,index,state,errors,...result}));
       assert.deepEqual(errors,[]);
-      if(state==="failure") assert(!result.detail);
+      if(state==="failure"){
+        assert(!result.detail);
+        await page.unroute("**/relief-*.webp");
+        await page.reload({waitUntil:"domcontentloaded"});
+        await page.waitForFunction(()=>window.marks.detail);
+      }
       if(process.env.SHOTS && pair===0) await page.screenshot({path:join(process.env.SHOTS,index+"-"+state+".png")});
     }
   }catch(error){
